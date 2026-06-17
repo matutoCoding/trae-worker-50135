@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -59,17 +59,12 @@ export default function CreateWorkOrderPage() {
   });
   const [preliminaryAnalysis, setPreliminaryAnalysis] = useState('');
   const [reporter] = useState('当前用户');
+  const [attachments, setAttachments] = useState<string[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const selectedTurbine = useMemo(() => {
     return turbines.find((t) => t.code === turbineCode);
   }, [turbineCode]);
-
-  const generateOrderCode = () => {
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const random = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
-    return `WO${dateStr}${random}`;
-  };
 
   const handleSubmit = () => {
     if (!turbineCode) {
@@ -89,8 +84,7 @@ export default function CreateWorkOrderPage() {
     const occurrenceTimeStr = `${occurrenceDate} ${occurrenceTime}:00`;
     const reportTime = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
-    const newOrder: Omit<WorkOrder, 'id'> = {
-      orderCode: generateOrderCode(),
+    const newOrderData: Omit<WorkOrder, 'id' | 'orderCode'> = {
       turbineCode: turbineCode,
       turbineName: turbine?.position || '',
       priority,
@@ -114,12 +108,67 @@ export default function CreateWorkOrderPage() {
     };
 
     if (preliminaryAnalysis.trim()) {
-      (newOrder as any).preliminaryAnalysis = preliminaryAnalysis.trim();
+      (newOrderData as any).preliminaryAnalysis = preliminaryAnalysis.trim();
     }
 
-    addWorkOrder(newOrder);
+    if (attachments.length > 0) {
+      (newOrderData as any).attachments = attachments;
+    }
+
+    const newOrder = addWorkOrder(newOrderData);
     alert('工单创建成功！');
-    navigate('/workorders');
+    navigate(`/workorders/${newOrder.id}`);
+  };
+
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const remainingSlots = 8 - attachments.length;
+    if (remainingSlots <= 0) {
+      alert('最多只能上传8张图片');
+      return;
+    }
+
+    const filesToProcess = Array.from(files).slice(0, remainingSlots);
+    let processedCount = 0;
+
+    filesToProcess.forEach((file) => {
+      if (file.size > 5 * 1024 * 1024) {
+        alert(`图片 ${file.name} 超过5MB限制，已跳过`);
+        processedCount++;
+        if (processedCount === filesToProcess.length) {
+          if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64 = event.target?.result as string;
+        setAttachments((prev) => [...prev, base64]);
+        processedCount++;
+        if (processedCount === filesToProcess.length) {
+          if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+      };
+      reader.onerror = () => {
+        alert(`图片 ${file.name} 读取失败`);
+        processedCount++;
+        if (processedCount === filesToProcess.length) {
+          if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleRemoveImage = (index: number) => {
+    setAttachments((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleAddClick = () => {
+    fileInputRef.current?.click();
   };
 
   const handleCancel = () => {
@@ -332,35 +381,52 @@ export default function CreateWorkOrderPage() {
               <div className="p-5 space-y-5">
                 {/* 故障照片 */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-3">
-                    故障照片
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-                    {[1, 2, 3, 4].map((n) => (
+                  <div className="flex items-center justify-between mb-3">
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      故障照片
+                    </label>
+                    <span className="text-[11px] text-slate-400">
+                      {attachments.length}/8 张 · 单张 &lt; 5MB
+                    </span>
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleImageSelect}
+                    className="hidden"
+                  />
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                    {attachments.map((img, idx) => (
                       <div
-                        key={n}
-                        className="aspect-[4/3] rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-700 dark:to-slate-600 border border-slate-200 dark:border-slate-600 flex flex-col items-center justify-center gap-1.5 text-slate-400 group cursor-pointer hover:border-primary/30 dark:hover:border-secondary/30 transition-all overflow-hidden relative"
+                        key={idx}
+                        className="relative aspect-square rounded-lg overflow-hidden group border border-slate-200 dark:border-slate-600"
                       >
-                        <div
-                          className="absolute inset-0 opacity-40"
-                          style={{
-                            backgroundImage:
-                              `url("https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=${encodeURIComponent('海上风机 故障 维修 工业场景 专业摄影')}&image_size=landscape_4_3")`,
-                            backgroundSize: 'cover',
-                            backgroundPosition: 'center',
-                          }}
+                        <img
+                          src={img}
+                          alt={`故障照片 ${idx + 1}`}
+                          className="w-full h-full object-cover"
                         />
-                        <div className="relative z-10 flex flex-col items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <ImageIcon className="w-7 h-7 text-white drop-shadow-lg" />
-                          <span className="text-[10px] text-white font-bold drop-shadow">照片{n}</span>
-                        </div>
+                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-all" />
+                        <button
+                          onClick={() => handleRemoveImage(idx)}
+                          className="absolute top-1 right-1 w-6 h-6 rounded-full bg-danger/90 text-white flex items-center justify-center text-sm font-bold opacity-0 group-hover:opacity-100 transition-opacity hover:bg-danger shadow-lg"
+                        >
+                          ×
+                        </button>
                       </div>
                     ))}
-                    <button className="aspect-[4/3] rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center gap-1.5 text-slate-400 hover:border-primary hover:text-primary dark:hover:border-secondary dark:hover:text-secondary transition-all group">
-                      <Camera className="w-6 h-6 group-hover:scale-110 transition-transform" />
-                      <Plus className="w-3.5 h-3.5 -mt-1 opacity-60" />
-                      <span className="text-[10px] font-medium">添加图片</span>
-                    </button>
+                    {attachments.length < 8 && (
+                      <button
+                        onClick={handleAddClick}
+                        className="aspect-square rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center gap-1.5 text-slate-400 hover:border-primary hover:text-primary dark:hover:border-secondary dark:hover:text-secondary transition-all group"
+                      >
+                        <Camera className="w-6 h-6 group-hover:scale-110 transition-transform" />
+                        <Plus className="w-3.5 h-3.5 -mt-1 opacity-60" />
+                        <span className="text-[10px] font-medium">添加图片</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 

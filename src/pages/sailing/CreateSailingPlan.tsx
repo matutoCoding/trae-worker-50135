@@ -79,16 +79,9 @@ function getTomorrowDate(): string {
   return tomorrow.toISOString().split('T')[0];
 }
 
-function generatePlanCode(dateStr: string, count: number): string {
-  const datePart = dateStr.replace(/-/g, '');
-  const seqPart = String(count + 1).padStart(3, '0');
-  return `SP${datePart}${seqPart}`;
-}
-
 export default function CreateSailingPlan() {
   const navigate = useNavigate();
   const addSailingPlan = useAppStore((state) => state.addSailingPlan);
-  const sailingPlans = useAppStore((state) => state.sailingPlans);
 
   const [planDate, setPlanDate] = useState(getTomorrowDate());
   const [departureTime, setDepartureTime] = useState('08:00');
@@ -177,8 +170,7 @@ export default function CreateSailingPlan() {
       return t?.code || '';
     });
 
-    const newPlan: Omit<SailingPlan, 'id'> = {
-      planCode: generatePlanCode(planDate, sailingPlans.length),
+    const newPlanData: Omit<SailingPlan, 'id' | 'planCode'> = {
       planDate,
       departureTime,
       returnTime,
@@ -194,7 +186,7 @@ export default function CreateSailingPlan() {
       remarks,
     };
 
-    addSailingPlan(newPlan);
+    addSailingPlan(newPlanData);
     navigate('/sailing');
   };
 

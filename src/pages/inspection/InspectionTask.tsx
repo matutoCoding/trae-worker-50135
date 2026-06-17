@@ -17,7 +17,8 @@ import { cn } from '@/lib/utils';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { StatCard, StatCardGroup } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { inspectionTasks, type InspectionTask as InspectionTaskType, type InspectionType } from '@/data/inspection';
+import { type InspectionTask as InspectionTaskType, type InspectionType } from '@/data/inspection';
+import { useAppStore } from '@/store/useAppStore';
 
 type ViewMode = 'kanban' | 'list';
 type TabKey = '待执行' | '执行中' | '已完成';
@@ -51,18 +52,19 @@ export default function InspectionTaskPage() {
   const [viewMode, setViewMode] = useState<ViewMode>('kanban');
   const [searchText, setSearchText] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('全部');
+  const inspections = useAppStore((state) => state.inspections);
 
   const today = useMemo(() => new Date().toISOString().split('T')[0], []);
 
   const stats = useMemo(() => {
-    const todayTasks = inspectionTasks.filter((t) => t.planDate === today);
+    const todayTasks = inspections.filter((t) => t.planDate === today);
     const pending = todayTasks.filter((t) => t.status === '待执行').length;
     const inProgress = todayTasks.filter((t) => t.status === '执行中').length;
     const completed = todayTasks.filter((t) => t.status === '已完成').length;
 
     const monthStart = new Date(2026, 5, 1);
     const monthEnd = new Date(2026, 5, 30);
-    const monthTasks = inspectionTasks.filter((t) => {
+    const monthTasks = inspections.filter((t) => {
       const d = new Date(t.planDate);
       return d >= monthStart && d <= monthEnd;
     });
@@ -71,10 +73,10 @@ export default function InspectionTaskPage() {
     const completionRate = monthTotal > 0 ? (monthCompleted / monthTotal) * 100 : 0;
 
     return { pending, inProgress, completed, completionRate };
-  }, [today]);
+  }, [today, inspections]);
 
   const filteredTasks = useMemo(() => {
-    return inspectionTasks.filter((task) => {
+    return inspections.filter((task) => {
       const matchSearch =
         searchText === '' ||
         task.turbineCode.toLowerCase().includes(searchText.toLowerCase()) ||
@@ -84,7 +86,7 @@ export default function InspectionTaskPage() {
       const matchType = typeFilter === '全部' || task.type === typeFilter;
       return matchSearch && matchType;
     });
-  }, [searchText, typeFilter]);
+  }, [searchText, typeFilter, inspections]);
 
   const groupedTasks = useMemo(() => {
     const groups: Record<TabKey, InspectionTaskType[]> = {

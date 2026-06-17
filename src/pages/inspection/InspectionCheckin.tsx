@@ -121,7 +121,7 @@ const statusBtnConfig: Record<ItemStatus, { label: string; icon: typeof CheckCir
 export default function InspectionCheckinPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { getInspectionById, completeInspection, addWorkOrder, workOrders } = useAppStore();
+  const { getInspectionById, completeInspection, addWorkOrder, workOrders, updateInspectionItemStatus } = useAppStore();
 
   const task = useMemo(() => {
     if (!id) return undefined;
@@ -190,6 +190,11 @@ export default function InspectionCheckinPage() {
 
   const handleStatusChange = (itemId: string, status: ItemStatus) => {
     setItemStatuses((prev) => ({ ...prev, [itemId]: status }));
+    
+    if (task && task.status !== '已完成') {
+      updateInspectionItemStatus(task.id, itemId, status);
+    }
+    
     if (status === '异常') {
       setAbnormalData((prev) => {
         if (prev[itemId]) return prev;
@@ -253,8 +258,7 @@ export default function InspectionCheckinPage() {
 
       const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
-      const workOrderData = {
-        orderCode: '',
+      const workOrderData: Omit<WorkOrder, 'id' | 'orderCode'> = {
         turbineCode: task.turbineCode,
         turbineName: task.turbineName,
         priority,
@@ -272,19 +276,16 @@ export default function InspectionCheckinPage() {
         sourceInspectionRemark: `巡检自动生成工单，共${abnormalItems.length}项异常`,
       };
 
-      const tempId = `WO-${String(workOrders.length + 1).padStart(5, '0')}`;
-      newWorkOrder = {
-        ...workOrderData,
-        id: tempId,
-        orderCode: `WO-2026-${String(6001 + workOrders.length).padStart(4, '0')}`,
-      } as WorkOrder;
-
-      addWorkOrder(workOrderData);
+      newWorkOrder = addWorkOrder(workOrderData);
     }
 
     completeInspection(task.id);
     setGeneratedWorkOrder(newWorkOrder);
     setShowSuccessModal(true);
+  };
+
+  const handleGoToInspectionList = () => {
+    navigate('/inspection');
   };
 
   const getCurrentTabItems = (): { category: string; items: InspectionItem[] }[] => {
@@ -621,23 +622,33 @@ export default function InspectionCheckinPage() {
               )}
             </div>
 
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setShowSuccessModal(false)}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-200 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-600 transition-all"
-              >
-                关闭
-              </button>
-              {generatedWorkOrder && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-3">
                 <button
-                  onClick={() => {
-                    setShowSuccessModal(false);
-                    navigate('/workorders');
-                  }}
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all flex items-center justify-center gap-1.5"
+                  onClick={handleGoToInspectionList}
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-200 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-600 transition-all"
                 >
-                  <ExternalLink className="w-4 h-4" />
-                  查看工单
+                  返回巡检列表
+                </button>
+                {generatedWorkOrder && (
+                  <button
+                    onClick={() => {
+                      setShowSuccessModal(false);
+                      navigate('/workorders');
+                    }}
+                    className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all flex items-center justify-center gap-1.5"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    查看工单
+                  </button>
+                )}
+              </div>
+              {!generatedWorkOrder && (
+                <button
+                  onClick={() => setShowSuccessModal(false)}
+                  className="w-full px-4 py-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 text-xs transition-all"
+                >
+                  留在当前页面
                 </button>
               )}
             </div>

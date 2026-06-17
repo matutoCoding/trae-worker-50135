@@ -28,6 +28,7 @@ import {
   Edit3,
   ClipboardList,
   ExternalLink,
+  X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -80,6 +81,7 @@ export default function WorkOrderDetailPage() {
   const [spareParts, setSpareParts] = useState<SparePartUsed[]>(workOrder.sparePartsUsed || []);
   const [workHours, setWorkHours] = useState(workOrder.actualWorkHours?.toString() || '');
   const [acceptanceComment, setAcceptanceComment] = useState(workOrder.acceptanceComment || '');
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   const addSparePart = () => {
     setSpareParts((prev) => [
@@ -194,34 +196,34 @@ export default function WorkOrderDetailPage() {
             {/* 故障描述 */}
             <SectionCard title="故障描述" icon={AlertTriangle} badge={{ text: workOrder.category, variant: 'warning' }}>
               <div className="space-y-4">
-                {/* 模拟图片占位 */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  {[1, 2, 3, 4].map((n) => (
-                    <div
-                      key={n}
-                      className="aspect-[4/3] rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-700 dark:to-slate-600 border border-slate-200 dark:border-slate-600 flex flex-col items-center justify-center gap-1.5 text-slate-400 group cursor-pointer hover:border-primary/30 dark:hover:border-secondary/30 transition-all overflow-hidden relative"
-                    >
+                {/* 现场图片 */}
+                {workOrder.attachments && workOrder.attachments.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                    {workOrder.attachments.map((img, idx) => (
                       <div
-                        className="absolute inset-0 opacity-40"
-                        style={{
-                          backgroundImage:
-                            `url("https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=${encodeURIComponent('海上风机 故障 维修 工业场景 专业摄影')}&image_size=landscape_4_3")`,
-                          backgroundSize: 'cover',
-                          backgroundPosition: 'center',
-                        }}
-                      />
-                      <div className="relative z-10 flex flex-col items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <ImageIcon className="w-7 h-7 text-white drop-shadow-lg" />
-                        <span className="text-[10px] text-white font-bold drop-shadow">现场照片{n}</span>
+                        key={idx}
+                        onClick={() => setPreviewImage(img)}
+                        className="aspect-[4/3] rounded-lg overflow-hidden cursor-pointer group relative border border-slate-200 dark:border-slate-600 hover:border-primary/30 dark:hover:border-secondary/30 transition-all"
+                      >
+                        <img
+                          src={img}
+                          alt={`现场照片 ${idx + 1}`}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all flex items-center justify-center">
+                          <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+                            <ImageIcon className="w-8 h-8 text-white drop-shadow-lg" />
+                          </div>
+                        </div>
                       </div>
-                      <div className="absolute bottom-1.5 right-1.5 z-10">
-                        <span className="text-[9px] bg-black/40 text-white px-1.5 py-0.5 rounded backdrop-blur-sm font-mono">
-                          IMG_{String(n).padStart(3, '0')}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-8 text-slate-400 border-2 border-dashed border-slate-200 dark:border-slate-600 rounded-xl bg-slate-50/50 dark:bg-slate-700/20">
+                    <ImageIcon className="w-10 h-10 mb-2 opacity-30" />
+                    <p className="text-sm">暂无现场图片</p>
+                  </div>
+                )}
 
                 {/* 详细描述 */}
                 <div className="bg-slate-50 dark:bg-slate-700/30 rounded-xl p-4 border border-slate-100 dark:border-slate-600">
@@ -639,6 +641,27 @@ export default function WorkOrderDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* 图片预览模态框 */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 bg-black/90 flex items-center justify-center z-50 p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <button
+            onClick={() => setPreviewImage(null)}
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20 transition-all"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={previewImage}
+            alt="预览图片"
+            className="max-w-full max-h-full object-contain rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </AppLayout>
   );
 }
