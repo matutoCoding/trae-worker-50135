@@ -47,6 +47,9 @@ export interface WorkOrder {
   closeTime?: string;
   workLogs: WorkLog[];
   attachments?: string[];
+  sourceInspectionId?: string;
+  sourceInspectionItems?: string[];
+  sourceInspectionRemark?: string;
 }
 
 const priorityWeights: Priority[] = ['低', '中', '中', '中', '高', '高', '紧急'];

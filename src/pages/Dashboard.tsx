@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Link } from "react-router-dom";
 import {
   Wind,
   Zap,
@@ -100,12 +101,12 @@ export default function Dashboard() {
   const quickActions = [
     { icon: Wrench, label: "创建工单", color: "bg-primary/10 text-primary", path: "/workorders/create" },
     { icon: Ship, label: "新增出海", color: "bg-secondary/10 text-secondary", path: "/sailing/create" },
-    { icon: FileText, label: "登塔许可", color: "bg-success/10 text-success", path: "/permits/create" },
-    { icon: Users, label: "人员排班", color: "bg-warning/10 text-warning-700", path: "/personnel/schedule" },
-    { icon: BarChart3, label: "报表中心", color: "bg-ocean-teal/10 text-ocean-teal", path: "/reports" },
-    { icon: MapPin, label: "风场地图", color: "bg-ocean-navy/10 text-ocean-navy", path: "/map" },
-    { icon: Plus, label: "备件入库", color: "bg-danger/10 text-danger", path: "/warehouse/inbound" },
-    { icon: Calendar, label: "检修计划", color: "bg-neutral/10 text-neutral", path: "/maintenance/plan" },
+    { icon: FileText, label: "登塔许可", color: "bg-success/10 text-success", path: "/sailing" },
+    { icon: Users, label: "人员排班", color: "bg-warning/10 text-warning-700", path: "/personnel" },
+    { icon: BarChart3, label: "报表中心", color: "bg-ocean-teal/10 text-ocean-teal", path: "/statistics" },
+    { icon: MapPin, label: "风场地图", color: "bg-ocean-navy/10 text-ocean-navy", path: "/turbines" },
+    { icon: Plus, label: "备件入库", color: "bg-danger/10 text-danger", path: "/spareparts" },
+    { icon: Calendar, label: "检修计划", color: "bg-neutral/10 text-neutral", path: "/inspection" },
   ];
 
   return (
@@ -479,8 +480,9 @@ export default function Dashboard() {
           </h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
             {quickActions.map((action, idx) => (
-              <button
+              <Link
                 key={action.label}
+                to={action.path}
                 className={cn(
                   "group flex flex-col items-center justify-center gap-2 p-4 rounded-xl",
                   "border border-slate-100 dark:border-slate-700",
@@ -502,7 +504,7 @@ export default function Dashboard() {
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
                   {action.label}
                 </span>
-              </button>
+              </Link>
             ))}
           </div>
         </div>

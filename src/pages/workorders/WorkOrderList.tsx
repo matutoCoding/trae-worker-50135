@@ -15,12 +15,14 @@ import {
   Clock,
   AlertCircle,
   Gauge,
+  Plus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { StatCard, StatCardGroup } from '@/components/ui/StatCard';
 import { StatusBadge, PriorityBadge } from '@/components/ui/StatusBadge';
-import { workOrders, type WorkOrder, type WorkOrderStatus, type Priority, type FaultCategory } from '@/data/workorders';
+import { useAppStore } from '@/store/useAppStore';
+import type { WorkOrder, WorkOrderStatus, Priority, FaultCategory } from '@/data/workorders';
 
 type ViewMode = 'kanban' | 'list';
 
@@ -49,6 +51,7 @@ const statusBadgeMap: Record<WorkOrderStatus, 'info' | 'primary' | 'in_progress'
 
 export default function WorkOrderListPage() {
   const navigate = useNavigate();
+  const workOrders = useAppStore((state) => state.workOrders);
   const [viewMode, setViewMode] = useState<ViewMode>('kanban');
   const [searchText, setSearchText] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<string>('全部');
@@ -57,7 +60,7 @@ export default function WorkOrderListPage() {
 
   // 统计卡片
   const stats = useMemo(() => {
-    const today = new Date(2026, 5, 17);
+    const today = new Date();
     const todayStr = today.toISOString().split('T')[0];
     const todayCreated = workOrders.filter((w) => w.reportTime.startsWith(todayStr)).length;
     const pending = workOrders.filter((w) => w.status === '待受理').length;
@@ -65,7 +68,7 @@ export default function WorkOrderListPage() {
     const closed = workOrders.filter((w) => w.status === '已关闭').length;
 
     return { todayCreated, pending, inProgress, closed };
-  }, []);
+  }, [workOrders]);
 
   const filteredOrders = useMemo(() => {
     return workOrders.filter((wo) => {
@@ -111,6 +114,13 @@ export default function WorkOrderListPage() {
               管理和跟踪海上风机故障工单处理流程
             </p>
           </div>
+          <button
+            onClick={() => navigate('/workorders/create')}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all shadow-sm"
+          >
+            <Plus className="w-4.5 h-4.5" />
+            <span>新建工单</span>
+          </button>
         </div>
 
         {/* 顶部统计卡片 */}

@@ -472,6 +472,9 @@ export interface WorkOrder {
   inspectionTaskId?: ID;        // 来源巡检任务
   sailingPlanId?: ID;           // 关联航行计划
   inspectionIssueId?: ID;       // 关联巡检问题
+  sourceInspectionId?: string;  // 来源巡检任务ID
+  sourceInspectionItems?: string[]; // 异常项名称列表
+  sourceInspectionRemark?: string;  // 来源备注
   // 维修结果
   resolution?: string;          // 维修方案/解决措施
   rootCause?: string;           // 根本原因分析

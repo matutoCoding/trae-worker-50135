@@ -37,11 +37,12 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   weatherData,
   maintenanceVessels,
-  sailingPlans,
   towerWorkPermits,
   type SafetyLevel,
   type ApprovalStatus,
+  type PlanStatus,
 } from "@/data/sailing";
+import { useAppStore } from "@/store/useAppStore";
 import { cn } from "@/lib/utils";
 
 const SAFETY_LEVEL_CONFIG: Record<
@@ -99,6 +100,7 @@ const WEEKDAY_NAMES = ["周日", "周一", "周二", "周三", "周四", "周五
 
 export default function SailingPlan() {
   const navigate = useNavigate();
+  const sailingPlans = useAppStore((state) => state.sailingPlans);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const windWaveChartData = useMemo(() => {
@@ -698,15 +700,19 @@ export default function SailingPlan() {
                         <td className="px-5 py-4">
                           <StatusBadge
                             variant={
-                              idx % 3 === 0
+                              plan.status === "待审批"
+                                ? "cancelled"
+                                : plan.status === "已批准" || plan.status === "执行中" || plan.status === "已完成"
                                 ? "approved"
-                                : idx % 3 === 1
-                                ? "in_progress"
-                                : "pending"
+                                : "in_progress"
                             }
                             size="sm"
                           >
-                            {idx % 3 === 0 ? "已许可" : idx % 3 === 1 ? "审批中" : "待申请"}
+                            {plan.status === "待审批"
+                              ? "待提交"
+                              : plan.status === "已批准" || plan.status === "执行中" || plan.status === "已完成"
+                              ? "已许可"
+                              : "审批中"}
                           </StatusBadge>
                         </td>
                         <td className="px-5 py-4">

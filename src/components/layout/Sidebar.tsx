@@ -68,9 +68,9 @@ const DEFAULT_MENU_ITEMS: NavItem[] = [
     badgeVariant: "warning",
   },
   {
-    id: "inspections",
+    id: "inspection",
     label: "巡检任务",
-    path: "/inspections",
+    path: "/inspection",
     icon: ClipboardList,
     badge: 12,
     badgeVariant: "primary",
@@ -104,9 +104,9 @@ const DEFAULT_MENU_ITEMS: NavItem[] = [
     icon: Users,
   },
   {
-    id: "generation",
+    id: "statistics",
     label: "发电统计",
-    path: "/generation",
+    path: "/statistics",
     icon: Gauge,
   },
 ];

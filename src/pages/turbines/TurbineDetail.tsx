@@ -279,7 +279,7 @@ export default function TurbineDetail() {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => navigate(`/workorders/create?turbine=${turbine.id}`)}
+                  onClick={() => navigate(`/workorders/create?turbineCode=${turbine.code}`)}
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-medium transition-colors"
                 >
                   <Wrench className="w-4 h-4" />

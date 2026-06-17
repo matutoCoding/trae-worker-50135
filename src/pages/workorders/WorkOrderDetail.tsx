@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   AlertTriangle,
@@ -26,11 +26,14 @@ import {
   Award,
   Info,
   Edit3,
+  ClipboardList,
+  ExternalLink,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { StatusBadge, PriorityBadge } from '@/components/ui/StatusBadge';
-import { workOrders, type WorkOrder, type SparePartUsed } from '@/data/workorders';
+import { useAppStore } from '@/store/useAppStore';
+import type { WorkOrder, SparePartUsed } from '@/data/workorders';
 
 const priorityColorMap: Record<string, string> = {
   '低': 'from-slate-400 to-slate-300',
@@ -49,10 +52,29 @@ const priorityBgMap: Record<string, string> = {
 export default function WorkOrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const getWorkOrderById = useAppStore((state) => state.getWorkOrderById);
 
   const workOrder = useMemo(() => {
-    return workOrders.find((w) => w.id === id) || workOrders[0];
-  }, [id]);
+    const order = getWorkOrderById(id || '');
+    return order;
+  }, [id, getWorkOrderById]);
+
+  if (!workOrder) {
+    return (
+      <AppLayout>
+        <div className="flex flex-col items-center justify-center h-full text-slate-400">
+          <ClipboardList className="w-16 h-16 mb-4 opacity-30" />
+          <p className="text-lg font-medium">工单不存在</p>
+          <button
+            onClick={() => navigate('/workorders')}
+            className="mt-4 px-4 py-2 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 text-sm font-medium transition-all"
+          >
+            返回工单列表
+          </button>
+        </div>
+      </AppLayout>
+    );
+  }
 
   const [repairPlan, setRepairPlan] = useState(workOrder.repairPlan || '');
   const [spareParts, setSpareParts] = useState<SparePartUsed[]>(workOrder.sparePartsUsed || []);
@@ -476,6 +498,53 @@ export default function WorkOrderDetailPage() {
                     </InfoRow>
                   )}
                 </div>
+              </SectionCard>
+
+              {/* 来源信息 */}
+              <SectionCard title="来源信息" icon={ClipboardList}>
+                {workOrder.sourceInspectionId ? (
+                  <div className="space-y-3.5">
+                    <InfoRow icon={FileText} label="来源巡检">
+                      <Link
+                        to={`/inspection/${workOrder.sourceInspectionId}`}
+                        className="text-sm font-medium text-primary dark:text-secondary hover:underline flex items-center gap-1"
+                      >
+                        <span>{workOrder.sourceInspectionId}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    </InfoRow>
+                    {workOrder.sourceInspectionItems && workOrder.sourceInspectionItems.length > 0 && (
+                      <div>
+                        <p className="text-[11px] text-slate-400 dark:text-slate-500 mb-1.5">来源异常项</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {workOrder.sourceInspectionItems.map((item, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-danger/10 text-danger border border-danger/20"
+                            >
+                              {item}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {workOrder.sourceInspectionRemark && (
+                      <div>
+                        <p className="text-[11px] text-slate-400 dark:text-slate-500 mb-1">来源备注</p>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {workOrder.sourceInspectionRemark}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 py-2">
+                    <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-700/50 flex items-center justify-center">
+                      <Edit3 className="w-3.5 h-3.5 text-slate-400" />
+                    </div>
+                    <span className="text-sm text-slate-500 dark:text-slate-400">直接创建</span>
+                  </div>
+                )}
               </SectionCard>
 
               {/* 处理流程时间线 */}

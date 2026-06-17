@@ -22,11 +22,15 @@ import {
   ChevronUp,
   Image as ImageIcon,
   Info,
+  X,
+  ExternalLink,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { inspectionTasks, type InspectionItem, type CheckStatus } from '@/data/inspection';
+import { type InspectionItem, type CheckStatus, type InspectionTask, type SubsystemInspection } from '@/data/inspection';
+import { type WorkOrder, type Priority, type FaultCategory } from '@/data/workorders';
+import { useAppStore } from '@/store/useAppStore';
 
 type SubsystemKey = 'blade' | 'nacelle' | 'tower' | 'electrical';
 type ItemStatus = CheckStatus;
@@ -35,6 +39,49 @@ interface AbnormalData {
   description: string;
   severity: '轻微' | '一般' | '严重' | '紧急';
   images: string[];
+}
+
+interface AbnormalItemInfo {
+  id: string;
+  name: string;
+  subsystem: SubsystemKey;
+  remark: string;
+}
+
+function flattenAllInspectionItems(subsystems: SubsystemInspection): { item: InspectionItem; subsystem: SubsystemKey }[] {
+  const result: { item: InspectionItem; subsystem: SubsystemKey }[] = [];
+  const collect = (items: InspectionItem[], subsystem: SubsystemKey) => {
+    items.forEach((item) => result.push({ item, subsystem }));
+  };
+  collect(subsystems.blade.appearance, 'blade');
+  collect(subsystems.blade.crack, 'blade');
+  collect(subsystems.blade.lightningProtection, 'blade');
+  collect(subsystems.nacelle.gearbox, 'nacelle');
+  collect(subsystems.nacelle.generator, 'nacelle');
+  collect(subsystems.nacelle.hydraulicStation, 'nacelle');
+  collect(subsystems.nacelle.yawSystem, 'nacelle');
+  collect(subsystems.tower.weld, 'tower');
+  collect(subsystems.tower.corrosion, 'tower');
+  collect(subsystems.tower.ladder, 'tower');
+  collect(subsystems.electrical.converter, 'electrical');
+  collect(subsystems.electrical.transformer, 'electrical');
+  collect(subsystems.electrical.switchgear, 'electrical');
+  return result;
+}
+
+function determinePriority(abnormalCount: number): Priority {
+  if (abnormalCount >= 6) return '紧急';
+  if (abnormalCount >= 3) return '高';
+  return '中';
+}
+
+function determineCategory(abnormalItems: AbnormalItemInfo[]): FaultCategory {
+  const subsystems = new Set(abnormalItems.map((i) => i.subsystem));
+  if (subsystems.size > 1) return '其他';
+  const subsystem = Array.from(subsystems)[0];
+  if (subsystem === 'blade' || subsystem === 'nacelle') return '机械';
+  if (subsystem === 'electrical') return '电气';
+  return '其他';
 }
 
 const subsystemTabs: {
@@ -74,14 +121,17 @@ const statusBtnConfig: Record<ItemStatus, { label: string; icon: typeof CheckCir
 export default function InspectionCheckinPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { getInspectionById, completeInspection, addWorkOrder, workOrders } = useAppStore();
 
   const task = useMemo(() => {
-    return inspectionTasks.find((t) => t.id === id) || inspectionTasks[0];
-  }, [id]);
+    if (!id) return undefined;
+    return getInspectionById(id);
+  }, [id, getInspectionById]);
 
   const [activeTab, setActiveTab] = useState<SubsystemKey>('blade');
   const [itemStatuses, setItemStatuses] = useState<Record<string, ItemStatus>>(() => {
     const map: Record<string, ItemStatus> = {};
+    if (!task) return map;
     const subs = task.subsystems;
     const collect = (items: InspectionItem[]) => items.forEach((i) => (map[i.id] = i.checkStatus));
     collect(subs.blade.appearance); collect(subs.blade.crack); collect(subs.blade.lightningProtection);
@@ -101,6 +151,14 @@ export default function InspectionCheckinPage() {
     });
     return map;
   });
+
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [generatedWorkOrder, setGeneratedWorkOrder] = useState<WorkOrder | null>(null);
+
+  const relatedWorkOrders = useMemo(() => {
+    if (!task) return [];
+    return workOrders.filter((wo) => wo.sourceInspectionId === task.id);
+  }, [task, workOrders]);
 
   // 统计进度
   const progressInfo = useMemo(() => {
@@ -165,7 +223,72 @@ export default function InspectionCheckinPage() {
     }));
   };
 
+  const handleComplete = () => {
+    if (!task) return;
+
+    const allItems = flattenAllInspectionItems(task.subsystems);
+    const abnormalItems: AbnormalItemInfo[] = [];
+
+    allItems.forEach(({ item, subsystem }) => {
+      const status = itemStatuses[item.id] || item.checkStatus;
+      if (status === '异常') {
+        const remark = abnormalData[item.id]?.description || item.remark || '发现异常，需进一步处理';
+        abnormalItems.push({
+          id: item.id,
+          name: item.name,
+          subsystem,
+          remark,
+        });
+      }
+    });
+
+    let newWorkOrder: WorkOrder | null = null;
+    if (abnormalItems.length > 0) {
+      const priority = determinePriority(abnormalItems.length);
+      const category = determineCategory(abnormalItems);
+      const faultTitle = `巡检发现异常 - ${abnormalItems[0].name}`;
+      const faultDescription = abnormalItems
+        .map((item, idx) => `${idx + 1}. ${item.name}：${item.remark}`)
+        .join('\n');
+
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+      const workOrderData = {
+        orderCode: '',
+        turbineCode: task.turbineCode,
+        turbineName: task.turbineName,
+        priority,
+        status: '待受理' as const,
+        category,
+        faultCode: 'INSP-AUTO',
+        faultTitle,
+        faultDescription,
+        occurrenceTime: now,
+        reportTime: now,
+        reporter: task.inspector,
+        workLogs: [],
+        sourceInspectionId: task.id,
+        sourceInspectionItems: abnormalItems.map((item) => item.name),
+        sourceInspectionRemark: `巡检自动生成工单，共${abnormalItems.length}项异常`,
+      };
+
+      const tempId = `WO-${String(workOrders.length + 1).padStart(5, '0')}`;
+      newWorkOrder = {
+        ...workOrderData,
+        id: tempId,
+        orderCode: `WO-2026-${String(6001 + workOrders.length).padStart(4, '0')}`,
+      } as WorkOrder;
+
+      addWorkOrder(workOrderData);
+    }
+
+    completeInspection(task.id);
+    setGeneratedWorkOrder(newWorkOrder);
+    setShowSuccessModal(true);
+  };
+
   const getCurrentTabItems = (): { category: string; items: InspectionItem[] }[] => {
+    if (!task) return [];
     if (activeTab === 'blade') {
       const subs = task.subsystems.blade;
       return [
@@ -197,6 +320,26 @@ export default function InspectionCheckinPage() {
       ];
     }
   };
+
+  if (!task) {
+    return (
+      <AppLayout>
+        <div className="flex flex-col items-center justify-center h-full gap-4">
+          <AlertTriangle className="w-16 h-16 text-warning" />
+          <h2 className="text-xl font-bold text-slate-700 dark:text-slate-200">任务不存在</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">未找到对应的巡检任务，请检查任务ID是否正确</p>
+          <button
+            onClick={() => navigate('/inspection')}
+            className="px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all"
+          >
+            返回巡检列表
+          </button>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  const isCompleted = task.status === '已完成';
 
   return (
     <AppLayout>
@@ -249,6 +392,22 @@ export default function InspectionCheckinPage() {
                     <span className="font-medium text-slate-700 dark:text-slate-200">海上A区</span>
                   </div>
                 </div>
+
+                {relatedWorkOrders.length > 0 && (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">关联工单：</span>
+                    {relatedWorkOrders.map((wo) => (
+                      <button
+                        key={wo.id}
+                        onClick={() => navigate(`/workorders/${wo.id}`)}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-primary/10 text-primary border border-primary/20 text-xs font-medium hover:bg-primary/20 transition-colors"
+                      >
+                        <FileText className="w-3 h-3" />
+                        {wo.orderCode}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* 总进度条 */}
@@ -365,27 +524,126 @@ export default function InspectionCheckinPage() {
             </div>
             <div className="flex items-center gap-2.5">
               <button
-                className="flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-200 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-600 transition-all shadow-sm"
+                disabled={isCompleted}
+                className={cn(
+                  'flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-sm font-medium transition-all shadow-sm',
+                  isCompleted
+                    ? 'text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-60'
+                    : 'text-slate-600 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-600'
+                )}
               >
                 <Save className="w-4 h-4" />
                 <span>保存草稿</span>
               </button>
               <button
-                className="flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-ocean-teal to-success text-white text-sm font-medium hover:shadow-lg hover:shadow-success/25 transition-all shadow-sm"
+                onClick={handleComplete}
+                disabled={isCompleted}
+                className={cn(
+                  'flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-white text-sm font-medium transition-all shadow-sm',
+                  isCompleted
+                    ? 'bg-slate-400 cursor-not-allowed'
+                    : 'bg-gradient-to-r from-ocean-teal to-success hover:shadow-lg hover:shadow-success/25'
+                )}
               >
                 <CheckSquare className="w-4 h-4" />
-                <span>标记完成</span>
+                <span>{isCompleted ? '已完成' : '标记完成'}</span>
               </button>
-              <button
-                className="flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all shadow-sm"
-              >
-                <FileText className="w-4 h-4" />
-                <span>一键生成报告</span>
-              </button>
+              {relatedWorkOrders.length > 0 && (
+                <button
+                  onClick={() => navigate('/workorders')}
+                  className="flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all shadow-sm"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>查看关联工单</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
       </div>
+
+      {/* 成功提示弹窗 */}
+      {showSuccessModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 w-full max-w-md mx-4 shadow-2xl">
+            <div className="flex items-start justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-success/10 flex items-center justify-center">
+                  <CheckCircle className="w-6 h-6 text-success" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">巡检任务已完成</h3>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowSuccessModal(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 mb-6">
+              {generatedWorkOrder ? (
+                <>
+                  <p className="text-sm text-slate-600 dark:text-slate-300">
+                    已自动生成 <span className="font-bold text-primary">1</span> 张故障工单
+                  </p>
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs text-slate-500 dark:text-slate-400">工单号</span>
+                      <span className="text-sm font-bold font-mono text-primary">{generatedWorkOrder.orderCode}</span>
+                    </div>
+                    <div className="text-sm text-slate-700 dark:text-slate-200 font-medium">
+                      {generatedWorkOrder.faultTitle}
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <span className={cn(
+                        'px-2 py-0.5 rounded text-xs font-bold',
+                        generatedWorkOrder.priority === '紧急'
+                          ? 'bg-danger/10 text-danger'
+                          : generatedWorkOrder.priority === '高'
+                          ? 'bg-orange-500/10 text-orange-500'
+                          : 'bg-warning/10 text-warning-700'
+                      )}>
+                        {generatedWorkOrder.priority}
+                      </span>
+                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-slate-200 dark:bg-slate-600 text-slate-600 dark:text-slate-300">
+                        {generatedWorkOrder.category}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  所有检查项正常，未生成工单
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setShowSuccessModal(false)}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-200 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-600 transition-all"
+              >
+                关闭
+              </button>
+              {generatedWorkOrder && (
+                <button
+                  onClick={() => {
+                    setShowSuccessModal(false);
+                    navigate('/workorders');
+                  }}
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-sm font-medium hover:shadow-lg hover:shadow-primary/25 transition-all flex items-center justify-center gap-1.5"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  查看工单
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </AppLayout>
   );
 }
